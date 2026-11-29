@@ -149,28 +149,60 @@ function parseDtcs(raw, modeHex) {
 }
 
 /* ---------------- connection ---------------- */
+function describe(e) {
+  if (e == null) return 'unknown error';
+  if (typeof e === 'string') return e;
+  const parts = [e.name, e.message, e.code].filter(x => x != null && x !== '');
+  if (parts.length) return parts.join(': ');
+  try { return JSON.stringify(e) || String(e); } catch (x) { return String(e); }
+}
+const NAME_PREFIXES = ['OBD', 'obd', 'V-LINK', 'Vgate', 'vgate', 'IOS-Vlink', 'VEEPEAK', 'Veepeak', 'ELM', 'Android-Vlink', 'OBDLink', 'KONNWEI', 'iCar'];
+async function pickDevice() {
+  try {
+    return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') throw e;   // user closed the picker
+    log('Picker (all devices) failed: ' + describe(e) + '. Retrying with filters.');
+    return await navigator.bluetooth.requestDevice({
+      filters: BLE_SERVICES.map(s => ({ services: [s] })).concat(NAME_PREFIXES.map(n => ({ namePrefix: n }))),
+      optionalServices: BLE_SERVICES,
+    });
+  }
+}
 async function connect() {
   stopDemo();
   if (!navigator.bluetooth) { showBtHelp(); return; }
+  let step = 'opening device list';
   try {
     setStatus('Choose your dongle in the list…', 'busy');
-    device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
-    device.addEventListener('gattserverdisconnected', () => { mode = 'idle'; setStatus('Disconnected', 'err'); setButtons(); });
+    device = await pickDevice();
+    log('Picked: ' + (device.name || '(no name)') + ' id ' + device.id);
+    step = 'watching for disconnect';
+    try { device.addEventListener('gattserverdisconnected', () => { mode = 'idle'; setStatus('Disconnected', 'err'); setButtons(); }); } catch (x) { log('No disconnect events: ' + describe(x)); }
+    step = 'connecting';
     setStatus('Connecting to ' + (device.name || 'adapter') + '…', 'busy');
     const server = await device.gatt.connect();
+    step = 'finding OBD service';
     let chars = null;
-    for (const s of BLE_SERVICES) { try { const svc = await server.getPrimaryService(s); chars = await svc.getCharacteristics(); log('Service ' + s + ' found'); break; } catch (e) {} }
-    if (!chars) throw new Error('No known OBD service on this device. Is this the dongle?');
+    for (const s of BLE_SERVICES) {
+      try { const svc = await server.getPrimaryService(s); chars = await svc.getCharacteristics(); log('Service ' + s + ' found'); break; }
+      catch (e) { log('Service ' + s.slice(4, 8) + ': ' + describe(e)); }
+    }
+    if (!chars) throw new Error('No known OBD service on this device. Is this the dongle? Send the log to get its service added.');
+    log('Characteristics: ' + chars.map(c => String(c.uuid || '?').slice(4, 8) + ' [' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => c.properties[k]).join(',') + ']').join(' '));
     rx = chars.find(c => c.properties.notify || c.properties.indicate);
     tx = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
     if (!rx || !tx) throw new Error('Adapter has no read/write channel');
+    step = 'starting notifications';
     await rx.startNotifications(); rx.addEventListener('characteristicvaluechanged', onData);
+    step = 'talking to adapter';
     await initElm();
     mode = 'live'; setStatus('Connected to ' + (device.name || 'adapter'), 'on'); setButtons();
     keepAwake(); readCodes(); pollLoop();
   } catch (e) {
-    log('Error: ' + e.message);
-    setStatus(e.name === 'NotFoundError' ? 'No device chosen' : e.message, 'err');
+    const msg = describe(e);
+    log('Error while ' + step + ': ' + msg);
+    setStatus(e && e.name === 'NotFoundError' ? 'No device chosen' : 'Failed while ' + step + ': ' + msg, 'err');
     try { device && device.gatt.disconnect(); } catch (x) {}
   }
 }
@@ -205,7 +237,7 @@ async function pollLoop() {
         const r = await send(s.cmd);
         const v = s.raw ? s.decode(r.replace(/[^0-9.]/g, ''), metric) : (b => b ? s.decode(b, metric) : null)(pidBytes(r, s.cmd));
         if (v != null && !isNaN(v)) setVal(s.key, v);
-      } catch (e) { log('! ' + e.message); }
+      } catch (e) { log('! ' + describe(e)); }
     }
     if (cycle % 25 === 0) await readMil().catch(() => {});
     cycle++;
@@ -232,7 +264,7 @@ async function readCodes() {
     codes.stored = parseDtcs(await send('03', 6000), '03');
     codes.pending = parseDtcs(await send('07', 6000), '07');
     paintCodes();
-  } catch (e) { log('! ' + e.message); }
+  } catch (e) { log('! ' + describe(e)); }
   setButtons();
 }
 function paintCodes() {
@@ -245,7 +277,7 @@ function paintCodes() {
 async function clearCodes() {
   $('clearConfirm').hidden = true;
   if (mode === 'demo') { codes = { stored: [], pending: [] }; mil = { on: false, count: 0 }; paintMil(); return paintCodes(); }
-  try { await send('04', 6000); log('Codes cleared'); } catch (e) { log('! ' + e.message); }
+  try { await send('04', 6000); log('Codes cleared'); } catch (e) { log('! ' + describe(e)); }
   readCodes();
 }
 
@@ -300,7 +332,7 @@ $('units').onchange = e => {
 };
 $('consoleForm').onsubmit = async e => {
   e.preventDefault(); const c = $('consoleIn').value.trim().toUpperCase(); if (!c || mode !== 'live') return;
-  try { await send(c, 6000); } catch (x) { log('! ' + x.message); } $('consoleIn').value = '';
+  try { await send(c, 6000); } catch (x) { log('! ' + describe(x)); } $('consoleIn').value = '';
 };
 
 buildTiles(); drawTachBase(); paintTach(); setButtons();

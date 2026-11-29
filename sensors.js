@@ -46,7 +46,13 @@ const MODULES = [
 ];
 
 // Known BLE serial services used by ELM327-style adapters.
-const BLE_SERVICES = [0xfff0, 0xffe0, 0x18f0, 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+// Full 128-bit form: some iOS Bluetooth browsers reject the short numeric IDs.
+const BLE_SERVICES = [
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+];
 
 const DTC_TEXT = {
   P0101: 'Mass air flow sensor range/performance', P0128: 'Coolant below thermostat regulating temperature',
