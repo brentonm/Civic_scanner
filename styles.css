@@ -1,0 +1,67 @@
+/* VOICE work: a scan tool you glance at in a parked or mounted phone
+   IDEA a car instrument cluster at night: one big gauge, small readouts around it
+   PICTURE the tachometer arc with speed in its centre, live
+   COLOUR charcoal ground, white ink, ice blue live marks, red redline and faults
+   TYPE Barlow Condensed for figures + Barlow for text
+   LAYOUT laptop: gauge left, readout grid right; phone: header, gauge, grid, codes, tires, transmission */
+:root{color-scheme:dark;--bg:#0d1014;--panel:#151a20;--edge:#262d36;--ink:#eef2f5;--dim:#8d99a6;--live:#5cc8ff;--red:#ff4d3d;--ok:#3fd68a;--warn:#ffb020}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:20px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+h2{font:600 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+.status{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
+.dot.on{background:var(--ok)}.dot.busy{background:var(--warn)}.dot.err{background:var(--red)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+button,select,input{font:500 16px Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:10px;min-height:44px;padding:0 16px}
+button{cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--live);color:#04121b;border-color:var(--live);font-weight:600}
+button.danger{border-color:var(--red);color:var(--red)}
+button:disabled{opacity:.45;cursor:default}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note b{color:var(--ink);font-weight:600}
+.banner{background:#2a1d08;border:1px solid #5a3e0c;color:#ffd58a;border-radius:10px;padding:10px 14px;font-size:15px;margin-top:12px}
+.top{display:grid;gap:20px}
+@media(min-width:860px){.top{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:stretch}}
+.gauge{background:radial-gradient(circle at 50% 55%,#1a222b,var(--panel) 70%);border:1px solid var(--edge);border-radius:18px;padding:12px;display:flex;align-items:center;justify-content:center}
+.gauge svg{width:100%;max-width:440px;height:auto;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;align-content:start}
+.tile{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:12px 14px}
+.tile .k{font-size:14px;color:var(--dim)}
+.tile .v{font:600 34px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:16px;color:var(--dim);margin-left:4px;font-weight:500}
+.tile.stale .v{color:var(--dim)}
+.tile.na .v{color:#4a5560;font-size:22px}
+.tile.hot .v{color:var(--red)}
+.cols{display:grid;gap:20px}
+@media(min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:18px;padding:18px}
+.mil{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.mil svg{flex:none}
+.mil .t{font:600 20px/1.2 "Barlow Condensed",sans-serif}
+.codes{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.codes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;border-top:1px solid var(--edge);padding-top:8px}
+.codes .c{font:700 22px/1.2 "Barlow Condensed",sans-serif;color:var(--red);white-space:nowrap}
+.codes .c.p{color:var(--warn)}
+.codes .d{font-size:15px}
+.codes .d a{color:var(--live)}
+.empty{color:var(--dim);font-size:15px;margin:0 0 14px}
+.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:15px}
+.car{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1fr);gap:10px;align-items:center}
+.tire{background:var(--bg);border:1px solid var(--edge);border-radius:12px;padding:8px 10px;text-align:center}
+.tire .v{font:600 26px/1.1 "Barlow Condensed",sans-serif;color:#4a5560}
+.tire .k{font-size:13px;color:var(--dim)}
+.body-svg{grid-row:span 2}
+.trans{margin-top:14px}
+details{margin-top:4px}
+summary{cursor:pointer;color:var(--dim);font-size:15px;min-height:44px;display:flex;align-items:center}
+.console{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.console input{flex:1 1 12em;font-family:ui-monospace,Menlo,monospace;text-transform:uppercase}
+pre{background:#090b0e;border:1px solid var(--edge);border-radius:10px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b7c3ce;margin:0}
+@media(max-width:600px){h1{font-size:30px}.tile .v{font-size:30px}.car{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Civic Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="band">
+  <header>
+    <div>
+      <h1>Civic Scanner</h1>
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Not connected</span></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="btnConnect">Connect to dongle</button>
+      <button id="btnDemo">Demo</button>
+      <select id="units" aria-label="Units"><option value="us">mph, °F</option><option value="metric">km/h, °C</option></select>
+    </div>
+  </header>
+  <div class="banner" id="btBanner" hidden></div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <div class="top">
+    <div class="gauge"><svg id="tach" viewBox="0 0 300 270" role="img" aria-label="Tachometer and speed"></svg></div>
+    <div class="grid" id="tiles"></div>
+  </div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <div class="cols">
+    <section class="card">
+      <h2>Engine warning codes</h2>
+      <div class="mil">
+        <svg width="40" height="30" viewBox="0 0 40 30" aria-hidden="true"><path id="milIcon" fill="#4a5560" d="M6 8h4V5h12v3h5l3 3h4v-3h3v14h-3v-3h-4l-3 4H12l-3-4H6v3H3V8h3z"/></svg>
+        <div><div class="t" id="milText">Check engine light: unknown</div><div class="note" id="milSub" style="margin:0">Connect to read status</div></div>
+      </div>
+      <ul class="codes" id="codeList"></ul>
+      <p class="empty" id="codeEmpty">No codes read yet.</p>
+      <div class="actions">
+        <button id="btnRead" disabled>Read codes</button>
+        <button class="danger" id="btnClear" disabled>Clear codes</button>
+      </div>
+      <div class="confirm" id="clearConfirm" hidden>
+        <span>Clearing turns off the light and resets emissions readiness. Engine off, key on.</span>
+        <button class="danger" id="btnClearYes">Yes, clear</button>
+        <button id="btnClearNo">Cancel</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tires</h2>
+      <div class="car" id="car"></div>
+      <p class="note">Your 2012 Civic has <b>indirect TPMS</b>. It spots a low tire by comparing wheel speeds through the ABS system, so there are no pressure sensors in the wheels and no PSI for any scanner to read. Check pressures with a gauge against the sticker on the driver's door jamb.</p>
+      <div class="trans">
+        <h2>Transmission</h2>
+        <div class="grid" id="transTiles"></div>
+        <p class="note" id="transNote"></p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <details>
+    <summary>Adapter console and log</summary>
+    <form class="console" id="consoleForm">
+      <input id="consoleIn" placeholder="e.g. ATRV or 0105" autocomplete="off" spellcheck="false">
+      <button id="consoleSend" disabled>Send</button>
+    </form>
+    <pre id="log"></pre>
+  </details>
+  <p class="note">Mount the phone and don't touch it while driving. Demo mode shows simulated numbers.</p>
+</div>
+<script src="sensors.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
