@@ -65,3 +65,26 @@ summary{cursor:pointer;color:var(--dim);font-size:15px;min-height:44px;display:f
 .console input{flex:1 1 12em;font-family:ui-monospace,Menlo,monospace;text-transform:uppercase}
 pre{background:#090b0e;border:1px solid var(--edge);border-radius:10px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b7c3ce;margin:0}
 @media(max-width:600px){h1{font-size:30px}.tile .v{font-size:30px}.car{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}
+.step{font:600 18px/1.2 "Barlow Condensed",sans-serif;margin:22px 0 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.step .when{font:400 14px Barlow,sans-serif;color:var(--dim)}
+.frow{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.frow label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--dim);flex:1 1 14em}
+.frow select{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--live);color:var(--live);border-radius:999px;padding:2px 10px;font-size:14px}
+.bar{height:6px;background:var(--bg);border-radius:3px;margin-top:12px;overflow:hidden}
+.bar div{height:100%;width:0;background:var(--live);transition:width .3s}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--dim);min-height:44px}
+.chk input{min-height:0;width:20px;height:20px}
+.marks{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.marks button{padding:0 12px;min-width:52px}
+.marks button.hit{background:var(--live);color:#04121b}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--edge);border-radius:10px}
+table.dids{border-collapse:collapse;width:100%;font:13px/1.4 ui-monospace,Menlo,monospace}
+.dids th{text-align:left;font:500 13px Barlow,sans-serif;color:var(--dim);padding:6px 8px;position:sticky;top:0;background:var(--panel)}
+.dids td{padding:4px 8px;border-top:1px solid var(--edge);white-space:nowrap}
+.dids .bytes span{display:inline-block;width:2.4ch;margin-right:.6ch;color:#6b7783}
+.dids .bytes span.chg{color:var(--live);font-weight:700}
+.dids .bytes span.new{background:#1d3a4d;border-radius:3px}
+.dim{color:var(--dim)}
+#fOut{width:100%;min-height:160px;margin-top:10px;background:#090b0e;color:#b7c3ce;border:1px solid var(--edge);border-radius:10px;font:12px ui-monospace,Menlo,monospace;padding:8px}

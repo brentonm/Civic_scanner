@@ -12,6 +12,7 @@ Turn the key to ON, tap **Connect to dongle**, and pick the adapter. **Demo** sh
 - `styles.css`: look
 - `sensors.js`: **the sensor registry, the file to edit to add readings**
 - `app.js`: Bluetooth link, ELM327 commands, parsing, polling, drawing
+- `finder.js`: transmission finder (module scan, identifier sweep, watch and record)
 
 ## Adding transmission data
 Honda transmission values come from the transmission module (CAN header `7E1`) via mode 22 commands.

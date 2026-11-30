@@ -224,12 +224,15 @@ async function initElm() {
   }
   for (const s of allSensors()) if (s.cmd && s.cmd.startsWith('01') && !supported.has(parseInt(s.cmd.slice(2), 16))) { unsupported.add(s.key); paintTile(s.key); }
 }
-let header = '7DF';
+let header = '7DF', paused = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function pollLoop() {
   let cycle = 0;
   while (mode === 'live') {
+    if (paused) { await sleep(250); continue; }
     for (const s of allSensors()) {
       if (mode !== 'live') return;
+      if (paused) break;
       if (!s.cmd || unsupported.has(s.key) || cycle % (s.every || 1)) continue;
       try {
         const want = s.header || '7DF';
@@ -333,6 +336,19 @@ $('units').onchange = e => {
 $('consoleForm').onsubmit = async e => {
   e.preventDefault(); const c = $('consoleIn').value.trim().toUpperCase(); if (!c || mode !== 'live') return;
   try { await send(c, 6000); } catch (x) { log('! ' + describe(x)); } $('consoleIn').value = '';
+};
+
+// Shared adapter access for add-ons such as finder.js. pause() stops dashboard
+// polling and waits for the in-flight command; resume() restores the broadcast header.
+window.SCANNER = {
+  send, messages, log, describe,
+  isLive: () => mode === 'live',
+  isCan: () => isCan,
+  pause: async () => { paused = true; await chain; },
+  resume: async () => {
+    if (mode === 'live' && isCan) { try { await send('ATSH7DF'); } catch (e) {} }
+    header = '7DF'; paused = false;
+  },
 };
 
 buildTiles(); drawTachBase(); paintTach(); setButtons();
