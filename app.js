@@ -85,9 +85,25 @@ function setVal(key, v) {
 /* ---------------- BLE transport (ELM327) ---------------- */
 let device = null, rx = null, tx = null, buf = '', pending = null, chain = Promise.resolve();
 const enc = new TextEncoder(), dec = new TextDecoder();
+// Each reply ends with one '>' prompt. With echo on (ATE1) a reply also starts
+// with the command it answers, so a late reply to an earlier, timed-out command
+// is recognised and dropped instead of being handed to the next command (which
+// would pair every later answer with the wrong request). Without echo, the
+// sender waits briefly after a timeout so a late reply lands while nobody waits.
+let echoOn = false, drainUntil = 0;
 function onData(e) {
   buf += dec.decode(e.target.value);
-  if (pending && buf.includes('>')) { const r = buf.slice(0, buf.indexOf('>')); buf = buf.slice(buf.indexOf('>') + 1); const p = pending; pending = null; p.resolve(r); }
+  let k;
+  while ((k = buf.indexOf('>')) >= 0) {
+    let r = buf.slice(0, k); buf = buf.slice(k + 1);
+    if (!pending) continue;
+    if (echoOn) {
+      const lines = r.split(/[\r\n]+/).filter(l => l.trim());
+      if ((lines[0] || '').replace(/\s/g, '').toUpperCase() !== pending.cmd) continue;
+      r = lines.slice(1).join('\r');
+    }
+    const p = pending; pending = null; p.resolve(r);
+  }
 }
 async function writeRaw(s) {
   const bytes = enc.encode(s);
@@ -99,9 +115,10 @@ async function writeRaw(s) {
 }
 function send(cmd, timeout = 3000, quiet = false) {
   const job = chain.then(() => new Promise(async (resolve, reject) => {
+    const wait = drainUntil - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
     buf = '';
-    const t = setTimeout(() => { if (pending) { pending = null; reject(new Error('timeout ' + cmd)); } }, timeout);
-    pending = { resolve: r => { clearTimeout(t); resolve(r); } };
+    const t = setTimeout(() => { if (pending) { pending = null; if (!echoOn) drainUntil = Date.now() + 700; reject(new Error('timeout ' + cmd)); } }, timeout);
+    pending = { cmd: cmd.toUpperCase(), resolve: r => { clearTimeout(t); resolve(r); } };
     try { await writeRaw(cmd + '\r'); } catch (e) { clearTimeout(t); pending = null; reject(e); }
   })).then(r => { if (!quiet) log('> ' + cmd + '\n' + r.trim()); return r; });
   chain = job.catch(() => {});
@@ -178,38 +195,65 @@ async function connect() {
     device = await pickDevice();
     log('Picked: ' + (device.name || '(no name)') + ' id ' + device.id);
     step = 'watching for disconnect';
-    try { device.addEventListener('gattserverdisconnected', () => { mode = 'idle'; setStatus('Disconnected', 'err'); setButtons(); }); } catch (x) { log('No disconnect events: ' + describe(x)); }
-    step = 'connecting';
-    setStatus('Connecting to ' + (device.name || 'adapter') + '…', 'busy');
-    const server = await device.gatt.connect();
-    step = 'finding OBD service';
-    let chars = null;
-    for (const s of BLE_SERVICES) {
-      try { const svc = await server.getPrimaryService(s); chars = await svc.getCharacteristics(); log('Service ' + s + ' found'); break; }
-      catch (e) { log('Service ' + s.slice(4, 8) + ': ' + describe(e)); }
-    }
-    if (!chars) throw new Error('No known OBD service on this device. Is this the dongle? Send the log to get its service added.');
-    log('Characteristics: ' + chars.map(c => String(c.uuid || '?').slice(4, 8) + ' [' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => c.properties[k]).join(',') + ']').join(' '));
-    rx = chars.find(c => c.properties.notify || c.properties.indicate);
-    tx = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
-    if (!rx || !tx) throw new Error('Adapter has no read/write channel');
-    step = 'starting notifications';
-    await rx.startNotifications(); rx.addEventListener('characteristicvaluechanged', onData);
-    step = 'talking to adapter';
-    await initElm();
-    mode = 'live'; setStatus('Connected to ' + (device.name || 'adapter'), 'on'); setButtons();
-    keepAwake(); readCodes(); pollLoop();
+    try { device.addEventListener('gattserverdisconnected', onDisconnect); } catch (x) { log('No disconnect events: ' + describe(x)); }
+    userClosed = false;
+    step = await attach(s => { step = s; });
+    readCodes();
   } catch (e) {
     const msg = describe(e);
     log('Error while ' + step + ': ' + msg);
     setStatus(e && e.name === 'NotFoundError' ? 'No device chosen' : 'Failed while ' + step + ': ' + msg, 'err');
-    try { device && device.gatt.disconnect(); } catch (x) {}
+    userClosed = true; try { device && device.gatt.disconnect(); } catch (x) {}
   }
+}
+let userClosed = false, reconnecting = false;
+// Connects GATT, finds the serial channel and initialises the ELM327. Used for
+// the first connection and for automatic reconnects.
+async function attach(stepFn) {
+  stepFn('connecting');
+  setStatus('Connecting to ' + (device.name || 'adapter') + '…', 'busy');
+  const server = await device.gatt.connect();
+  stepFn('finding OBD service');
+  let chars = null;
+  for (const s of BLE_SERVICES) {
+    try { const svc = await server.getPrimaryService(s); chars = await svc.getCharacteristics(); log('Service ' + s + ' found'); break; }
+    catch (e) { log('Service ' + s.slice(4, 8) + ': ' + describe(e)); }
+  }
+  if (!chars) throw new Error('No known OBD service on this device. Is this the dongle? Send the log to get its service added.');
+  log('Characteristics: ' + chars.map(c => String(c.uuid || '?').slice(4, 8) + ' [' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => c.properties[k]).join(',') + ']').join(' '));
+  if (rx) { try { rx.removeEventListener('characteristicvaluechanged', onData); } catch (e) {} }
+  rx = chars.find(c => c.properties.notify || c.properties.indicate);
+  tx = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+  if (!rx || !tx) throw new Error('Adapter has no read/write channel');
+  stepFn('starting notifications');
+  await rx.startNotifications(); rx.addEventListener('characteristicvaluechanged', onData);
+  stepFn('talking to adapter');
+  buf = ''; echoOn = false; drainUntil = 0; header = '7DF';
+  await initElm();
+  mode = 'live'; setStatus('Connected to ' + (device.name || 'adapter'), 'on'); setButtons();
+  keepAwake(); pollLoop();
+  return 'connected';
+}
+async function onDisconnect() {
+  if (mode === 'demo') return;
+  mode = 'idle'; setButtons();
+  if (userClosed || reconnecting || !device) { setStatus('Disconnected', userClosed ? '' : 'err'); return; }
+  reconnecting = true;
+  for (let n = 1; n <= 6 && !userClosed; n++) {
+    setStatus(`Connection dropped. Reconnecting (try ${n} of 6)…`, 'busy'); log('Reconnect attempt ' + n);
+    await sleep(1500 * n);
+    try { await attach(() => {}); log('Reconnected'); reconnecting = false; return; } catch (e) { log('Reconnect failed: ' + describe(e)); }
+  }
+  reconnecting = false;
+  if (!userClosed) setStatus('Disconnected. Tap Connect to dongle.', 'err');
 }
 async function initElm() {
   setStatus('Waking adapter…', 'busy');
   try { await send('ATZ', 5000); } catch (e) { await send('ATZ', 5000); }
-  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) await send(c);
+  for (const c of ['ATE1', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) await send(c);
+  try { const r = await send('ATI'); echoOn = (r.split(/[\r\n]+/).find(l => l.trim()) || '').replace(/\s/g, '').toUpperCase() === 'ATI'; } catch (e) {}
+  log('Reply matching: ' + (echoOn ? 'echo' : 'timing fallback'));
+  if (!echoOn) { try { await send('ATE0'); } catch (e) {} }
   setStatus('Finding car protocol (key must be on)…', 'busy');
   const r = await send('0100', 10000);
   if (!pidBytes(r, '0100')) throw new Error('Car not responding. Turn the key to ON or start the engine.');
@@ -320,8 +364,9 @@ function showBtHelp() {
 }
 let wake = null;
 async function keepAwake() { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mode === 'live') keepAwake(); });
 $('btnConnect').onclick = () => {
-  if (mode === 'live') { mode = 'idle'; try { device.gatt.disconnect(); } catch (e) {} setStatus('Disconnected'); setButtons(); return; }
+  if (mode === 'live' || reconnecting) { userClosed = true; mode = 'idle'; try { device.gatt.disconnect(); } catch (e) {} setStatus('Disconnected'); setButtons(); return; }
   connect();
 };
 $('btnDemo').onclick = () => { if (mode === 'demo') { stopDemo(); setStatus('Not connected'); setButtons(); } else startDemo(); };
@@ -343,6 +388,7 @@ $('consoleForm').onsubmit = async e => {
 window.SCANNER = {
   send, messages, log, describe, keepAwake,
   isLive: () => mode === 'live',
+  isReconnecting: () => reconnecting,
   isCan: () => isCan,
   pause: async () => { paused = true; await chain; },
   resume: async () => {

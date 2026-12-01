@@ -7,6 +7,7 @@ const S = window.SCANNER;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const HEADERS = ['7E0', '7E1', '7E2', '7E3', '7E4', '7E5', '7E6', '7E7'];
 const MOD_NAMES = { '7E0': 'engine/trans computer', '7E1': 'transmission', '7E2': 'module 7E2', '7E3': 'module 7E3', '7E4': 'module 7E4', '7E5': 'module 7E5', '7E6': 'module 7E6', '7E7': 'module 7E7' };
@@ -136,6 +137,7 @@ async function sweepRange(hdr, r, isRunning) {
     if (c.ok) record(id, c.hex);
     return c;
   };
+  let tries = 0;
   while (i <= r.to && isRunning() && S.isLive()) {
     const n = Math.min(t.batch, r.to - i + 1), ids = [];
     for (let k = 0; k < n; k++) ids.push(hex(i + k, w));
@@ -150,11 +152,18 @@ async function sweepRange(hdr, r, isRunning) {
     }
     if (c.nrc === '11') { for (const rr of RANGES) if (rr.svc === r.svc) state.progress[rangeKey(hdr, rr)] = rr.to + 1; save(); return `${hdr} doesn't support service ${r.svc}.`; }
     if (c.nrc === '31' && n === 1 && r.svc === '22') { const m = state.miss[hdr] = state.miss[hdr] || []; if (m.length < 4) m.push(ids[0]); }
-    if (c.none) { if (++silent > 40) return 'The module stopped answering. Is the engine running?'; } else silent = 0;
+    if (c.none) {
+      // No answer: ask the same identifiers again rather than skipping them.
+      if (++silent > 12) { state.progress[key] = i; save(); return 'no answers for a while'; }
+      if (++tries < 3) { await new Promise(res => setTimeout(res, 150 * tries)); continue; }
+      (state.skipped = state.skipped || []).push(hdr + ':' + r.svc + ids.join('+'));
+    } else silent = 0;
+    tries = 0;
     i += n; speed.n += n; sinceSave += n;
     if (c.ok && !t.batchTested && r.svc === '22') { state.progress[key] = i; t = await tune(hdr, r.svc); }   // first hit lets us test batching
     if (sinceSave >= 32) { state.progress[key] = i; save(); sinceSave = 0; showProgress(''); showSpeed(hdr, r.svc, r, i); }
   }
+  if (!S.isLive() && i <= r.to) { state.progress[key] = i; save(); return 'disconnected'; }
   state.progress[key] = i; save();
   return '';
 }
@@ -172,11 +181,25 @@ async function runSweep(jobs) {
       jobs = [];
       for (const h of mods) for (const r of RANGES) jobs.push([h, r]);
     }
-    for (const [h, r] of jobs) {
-      if (busy !== 'sweep' || !S.isLive()) break;
-      const n = await sweepRange(h, r, () => busy === 'sweep');
-      if (n) S.log(n);
-      if (n && !/support/.test(n)) { note = n; break; }
+    const waitLive = async ms => { const end = Date.now() + ms; while (!S.isLive() && Date.now() < end && busy === 'sweep') await sleep(500); return S.isLive(); };
+    jobs: for (const [h, r] of jobs) {
+      let fails = 0;
+      while (busy === 'sweep') {
+        if (!S.isLive()) {
+          $('fSpeed').textContent = 'Bluetooth dropped. Waiting for it to reconnect…';
+          if (!(await waitLive(45000))) { note = busy === 'sweep' ? 'Lost the dongle. Reconnect, then tap Continue scan.' : ''; break jobs; }
+          await S.pause(); try { await S.send('ATST19', 3000, true); } catch (e) {}
+        }
+        const key = rangeKey(h, r), before = state.progress[key] ?? r.from;
+        let n = '';
+        try { n = await sweepRange(h, r, () => busy === 'sweep'); } catch (e) { n = S.describe(e); }
+        if (!n || /support/.test(n)) { if (n) S.log(n); break; }
+        if ((state.progress[key] ?? r.from) > before) fails = 0; else fails++;
+        S.log(`Hiccup on ${h} (${n}), retry ${fails}`);
+        if (fails >= 6) { note = `Stopped after repeated problems on ${h}: ${n}. Tap Continue scan to try again.`; break jobs; }
+        $('fSpeed').textContent = `Hiccup (${n}). Picking up again in a few seconds…`;
+        await sleep(2000 + fails * 2000);
+      }
     }
     const t = totals();
     if (!note) note = t.done >= t.total ? 'Scan complete. Copy results and send them to Claude.' : busy === 'sweep' ? '' : 'Paused. Tap Scan everything to continue.';
@@ -248,7 +271,7 @@ function mark(label) {
 
 /* ---------- step 4: export ---------- */
 function exportText() {
-  const lines = ['CIVIC SCANNER FINDER v2', 'car: 2012 Honda Civic, 5-speed automatic', 'modules: ' + (state.modules.join(' ') || 'not checked'), 'tuning: ' + JSON.stringify(state.tune), 'progress: ' + Object.entries(state.progress).map(([k, v]) => k + '@' + hex(v, 4)).join(' '), 'found (module,id,bytes):'];
+  const lines = ['CIVIC SCANNER FINDER v2', 'car: 2012 Honda Civic, 5-speed automatic', 'modules: ' + (state.modules.join(' ') || 'not checked'), 'tuning: ' + JSON.stringify(state.tune), 'skipped (no answer after 3 tries): ' + ((state.skipped || []).slice(0, 200).join(' ') || 'none'), 'progress: ' + Object.entries(state.progress).map(([k, v]) => k + '@' + hex(v, 4)).join(' '), 'found (module,id,bytes):'];
   for (const hdr in state.results) for (const id in state.results[hdr]) lines.push(`${hdr},${id},${state.results[hdr][id]}`);
   lines.push('recording (seconds,module,id,bytes | seconds,MARK,label):', ...state.rec);
   return lines.join('\n');
