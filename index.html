@@ -72,27 +72,29 @@
     <h2>Transmission finder</h2>
     <p class="note" style="margin-top:0">Honda keeps transmission data behind its own identifiers. This tool asks the car's computers which identifiers they answer, then watches them while you shift so we can tell which bytes are gear, fluid temperature and so on. It only sends <b>read</b> requests (service 22, plus a harmless "are you there" ping) and never changes anything in the car.</p>
 
-    <h3 class="step">1. Find modules <span class="when">Parked, engine running</span></h3>
-    <div class="actions"><button id="fModules" disabled>Find modules</button></div>
+    <h3 class="step">1. Scan <span class="when">Parked, engine running. One tap; stop any time and it picks up where it left off.</span></h3>
+    <div class="actions"><button class="primary" id="fAll" disabled>Scan everything</button><button id="fStop" hidden>Stop</button></div>
     <div id="fModList" class="chips"></div>
-
-    <h3 class="step">2. Sweep a module <span class="when">Parked, engine running. Can take a while; it resumes where it stopped.</span></h3>
-    <div class="frow">
-      <label>Module <select id="fMod"><option value="7E0">7E0 engine/trans computer</option></select></label>
-      <label>Range <select id="fRange"></select></label>
-    </div>
-    <div class="actions"><button id="fSweep" disabled>Start sweep</button><button id="fStop" hidden>Stop</button></div>
     <div class="bar"><div id="fBar"></div></div>
     <p class="note" id="fProgress">Connect to the dongle first.</p>
+    <p class="note" id="fSpeed"></p>
+    <details>
+      <summary>Manual: one module and range</summary>
+      <div class="frow">
+        <label>Module <select id="fMod"><option value="7E0">7E0 engine/trans computer</option></select></label>
+        <label>Range <select id="fRange"></select></label>
+      </div>
+      <div class="actions"><button id="fModules" disabled>Find modules</button><button id="fSweep" disabled>Sweep this range</button></div>
+    </details>
 
-    <h3 class="step">3. Watch and record <span class="when">Start parked; a passenger taps marks while driving</span></h3>
+    <h3 class="step">2. Watch and record <span class="when">Start parked; a passenger taps marks while driving</span></h3>
     <div class="actions"><button id="fWatch" disabled>Start watching</button>
       <label class="chk"><input type="checkbox" id="fChanged"> Only rows that changed</label></div>
     <div class="marks" id="fMarks"></div>
     <div class="scroll"><table class="dids" id="fTable"></table></div>
     <p class="note" id="fRec">Nothing recorded yet.</p>
 
-    <h3 class="step">4. Send it to Claude</h3>
+    <h3 class="step">3. Send it to Claude</h3>
     <div class="actions"><button class="primary" id="fCopy">Copy results</button><button id="fReset">Clear saved results</button></div>
     <div class="confirm" id="fResetConfirm" hidden><span>Delete all saved sweep results and recordings on this phone?</span><button class="danger" id="fResetYes">Yes, delete</button><button id="fResetNo">Cancel</button></div>
     <textarea id="fOut" readonly hidden></textarea>

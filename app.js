@@ -97,13 +97,13 @@ async function writeRaw(s) {
     else await tx.writeValue(part);
   }
 }
-function send(cmd, timeout = 3000) {
+function send(cmd, timeout = 3000, quiet = false) {
   const job = chain.then(() => new Promise(async (resolve, reject) => {
     buf = '';
     const t = setTimeout(() => { if (pending) { pending = null; reject(new Error('timeout ' + cmd)); } }, timeout);
     pending = { resolve: r => { clearTimeout(t); resolve(r); } };
     try { await writeRaw(cmd + '\r'); } catch (e) { clearTimeout(t); pending = null; reject(e); }
-  })).then(r => { log('> ' + cmd + '\n' + r.trim()); return r; });
+  })).then(r => { if (!quiet) log('> ' + cmd + '\n' + r.trim()); return r; });
   chain = job.catch(() => {});
   return job;
 }
@@ -341,7 +341,7 @@ $('consoleForm').onsubmit = async e => {
 // Shared adapter access for add-ons such as finder.js. pause() stops dashboard
 // polling and waits for the in-flight command; resume() restores the broadcast header.
 window.SCANNER = {
-  send, messages, log, describe,
+  send, messages, log, describe, keepAwake,
   isLive: () => mode === 'live',
   isCan: () => isCan,
   pause: async () => { paused = true; await chain; },
